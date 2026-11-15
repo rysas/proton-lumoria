@@ -1,0 +1,3 @@
+[submodule "proton-ge-custom"]
+	path = proton-ge-custom
+	url = https://github.com/GloriousEggroll/proton-ge-custom.git

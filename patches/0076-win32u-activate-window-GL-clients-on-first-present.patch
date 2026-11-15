@@ -1,0 +1,58 @@
+From: rysas <rysas@mail.naimad.dev>
+Subject: [PATCH] win32u: Activate window GL clients on first present
+
+0026 and 0027 pick the newest active client on an HWND as presentation
+owner, and win32u_vkCreateSwapchainKHR backs non-owners with locally
+discarded images. get_window_unused_drawable activates a GL drawable as
+soon as it is created, so a context that is only made current on a window
+takes ownership from a Vulkan swapchain that is really presenting. 0026
+originally required a present before a client could own the window; 0027
+removed that check.
+
+D7VK hits this: its proxied Wine ddraw creates a wined3d GL context on the
+game window and does not present through it, while D3D9 on Vulkan renders.
+The swapchain is retired and the window stays black, on the Wayland driver
+only. PlayOnline Viewer from Final Fantasy XI reproduces it from GE-Proton11-7
+forward.
+
+Activate from opengl_drawable_swap instead, which every real GL present
+reaches, including the front-buffer and framebuffer paths. The framebuffer
+wrapper is skipped because its target drawable activates the shared client.
+opengl_drawable_release already deactivates only when client_active is set.
+
+---
+--- a/dlls/win32u/opengl.c
++++ b/dlls/win32u/opengl.c
+@@ -185,9 +185,18 @@
+     if (flags) drawable->funcs->flush( drawable, flags );
+ }
+ 
++static const struct opengl_drawable_funcs framebuffer_surface_funcs;
++
+ static BOOL opengl_drawable_swap( struct opengl_drawable *drawable )
+ {
+     if (!is_client_surface_window( drawable->client, 0 )) return FALSE;
++
++    if (!drawable->client_active && drawable->funcs != &framebuffer_surface_funcs)
++    {
++        client_surface_activate( drawable->client, TRUE, NULL );
++        drawable->client_active = TRUE;
++    }
++
+     steam_overlay_opengl_dispatch( drawable );
+     client_surface_update( drawable->client );
+     return drawable->funcs->swap( drawable );
+@@ -2103,12 +2112,7 @@
+     if (!drawable)
+     {
+         driver_funcs->p_surface_create( hwnd, raw, format, &drawable );
+-        if (drawable && drawable->client)
+-        {
+-            client_surface_activate( drawable->client, TRUE, NULL );
+-            drawable->client_active = TRUE;
+-            add_window_client_surface( hwnd, drawable->client );
+-        }
++        if (drawable && drawable->client) add_window_client_surface( hwnd, drawable->client );
+     }
+ 
+     if (drawable && drawable->funcs != &framebuffer_surface_funcs && raw)

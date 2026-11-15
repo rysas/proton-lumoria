@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'proton-lumoria-*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/_job_build.yml
+    with:
+      name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+
+  release:
+    name: Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+        fetch-tags: true
+    - name: Tags
+      shell: bash
+      run: |
+        git fetch origin +refs/tags/*:refs/tags/*
+    - name: Create Release
+      id: create
+      shell: bash
+      run: |
+        if gh release view "${{ github.ref_name }}" --repo "${{ github.server_url }}/${{ github.repository }}" &>/dev/null; then
+          echo "Release ${{ github.ref_name }} already exists. Skipping creation."
+        else
+          gh release create "${{ github.ref_name }}" \
+            --latest \
+            --title "${{ github.ref_name }}" \
+            --notes-from-tag \
+            --verify-tag
+        fi
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  upload:
+    name: Upload
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/_job_upload.yml
+    with:
+      version: ${{ github.ref_name }}
+      name: ${{ github.ref_name }}
