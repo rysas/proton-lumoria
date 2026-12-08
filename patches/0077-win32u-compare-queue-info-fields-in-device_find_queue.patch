@@ -1,0 +1,22 @@
+From: rysas <rysas@mail.naimad.dev>
+Subject: [PATCH] win32u: Compare queue info fields in device_find_queue
+
+thunk32_vkGetDeviceQueue2 copies the 32-bit VkDeviceQueueInfo2 into an
+uninitialized stack struct, so its padding is garbage and the memcmp in
+device_find_queue never matches. 32-bit apps then get a NULL queue from
+vkGetDeviceQueue2, which crashes ReShade's Vulkan layer. Compare the
+fields instead.
+---
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -1957,7 +1957,9 @@
+     struct vulkan_device *device = vulkan_device_from_handle( client_device );
+ 
+     for (struct vulkan_queue *queue = device->queues; queue < device->queues + device->queue_count; queue++)
+-        if (!memcmp( &queue->info, info, sizeof(*info) )) return queue->client.queue;
++        if (queue->info.flags == info->flags && queue->info.queueFamilyIndex == info->queueFamilyIndex &&
++            queue->info.queueIndex == info->queueIndex)
++            return queue->client.queue;
+ 
+     return VK_NULL_HANDLE;
+ }

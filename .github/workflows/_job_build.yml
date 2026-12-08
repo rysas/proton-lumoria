@@ -11,7 +11,7 @@ on:
 jobs:
   proton:
     name: Build ${{ inputs.name || github.ref_name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
       - name: Cleanup disk space

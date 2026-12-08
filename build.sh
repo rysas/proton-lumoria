@@ -77,7 +77,10 @@ build() {
     rm -f dist/compatibilitytool.vdf
   fi
   rm -rf -- "$name" "$name.tar.gz" "$name.sha512sum"
-  if ! make -j"$(nproc)" redist; then
+  local status=0
+  make -j"$(nproc)" redist 2>&1 | tee "$root/logs/make.log" || status=$?
+  if [[ $status -ne 0 ]]; then
+    grep -Eq '/src-[^/]+/build-aux/missing: No such file or directory' "$root/logs/make.log" || exit "$status"
     reconfigure_synced_sources
     rm -rf -- "$name" "$name.tar.gz" "$name.sha512sum"
     make -j"$(nproc)" redist

@@ -18,5 +18,5 @@ if gh release view "$name" --repo "$repo" > /dev/null 2>&1; then
   gh release upload "$name" "out/$name.tar.gz" "out/$name.sha512sum" --repo "$repo"
 else
   gh release create "$name" "out/$name.tar.gz" "out/$name.sha512sum" --repo "$repo" \
-    --title "$name" --notes "Based on $tag with $(cd patches && echo *.patch)"
+    --target "$(git rev-parse HEAD)" --latest --title "$name" --notes "Based on $tag with $(cd patches && echo *.patch)"
 fi
